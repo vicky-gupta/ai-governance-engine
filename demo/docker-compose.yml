@@ -1,0 +1,98 @@
+# The whole AI Governance Gateway in one command, no API keys needed:
+#
+#   docker compose -f demo/docker-compose.yml up --build
+#
+# A mock model provider (cmd/mockllm) stands in for real models, and the
+# seed (cmd/demo-seed) registers three AI systems and runs twelve
+# scenarios, one for each kind of decision.
+#
+# DEMO ONLY: every secret below is fixed and public. Never use this file,
+# or these values, for anything real.
+name: aigov-demo
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: aigov
+      POSTGRES_PASSWORD: aigov
+      POSTGRES_DB: aigov
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aigov"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+
+  ner:
+    build: ../ner
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/health')"]
+      interval: 5s
+      start_period: 120s
+      retries: 30
+
+  mockllm:
+    build: ..
+    image: aigov:demo
+    entrypoint: ["/usr/local/bin/mockllm"]
+    environment:
+      MOCK_LATENCY: 150ms
+
+  gateway:
+    build: ..
+    image: aigov:demo
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      ner: { condition: service_healthy }
+      mockllm: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://aigov:aigov@postgres:5432/aigov?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      NER_URL: http://ner:3000
+      PROVIDERS_FILE: /demo/providers.json
+      DEMO_PROVIDER_KEY: demo
+      ADMIN_TOKEN: demo-admin-token
+      PII_VAULT_KEY: ZGVtby1vbmx5LWtleS1kby1ub3QtdXNlLWluLXByb2Q= # "demo-only-key-do-not-use-in-prod"
+      METRICS_ADDR: ":9091"
+      METRICS_TOKEN: demo-metrics-token
+    volumes:
+      - ./providers.json:/demo/providers.json:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  seed:
+    build: ..
+    image: aigov:demo
+    entrypoint: ["/usr/local/bin/demo-seed"]
+    depends_on:
+      - gateway
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      PUBLIC_URL: http://localhost:8080
+      ADMIN_TOKEN: demo-admin-token
+    restart: "no"
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    depends_on:
+      - prometheus
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/aigov.json
+    volumes:
+      - ../deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3001:3000"

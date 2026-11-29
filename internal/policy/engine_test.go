@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/open-policy-agent/opa/v1/tester"
@@ -185,5 +186,21 @@ func TestEvaluateResponseRealPolicy(t *testing.T) {
 	}
 	if res, _, _ := e.EvaluateResponse(context.Background(), input("high", "...", "IBAN")); len(res.Deny) != 1 {
 		t.Errorf("high-risk answer with personal data: deny = %v", res.Deny)
+	}
+}
+
+// The real policy's blocked terms are readable without a request, for the
+// PII check (pii.Protect). Other terms may be added to the policy; these
+// two must be there.
+func TestBlockedTerms(t *testing.T) {
+	e, err := Load(context.Background(), policyDir, discardLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := e.BlockedTerms()
+	for _, want := range []string{"project falcon", "salary"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("BlockedTerms() = %q, missing %q", got, want)
+		}
 	}
 }

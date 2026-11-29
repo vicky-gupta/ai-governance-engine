@@ -1,0 +1,15 @@
+# Keep the build context small and free of secrets.
+.git
+.github
+**/node_modules
+web/dist
+ner
+deploy
+demo
+*.ps1
+.env
+headers.txt
+report-*.json
+report-*.html
+edited.json
+providers.json

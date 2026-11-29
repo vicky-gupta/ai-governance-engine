@@ -47,6 +47,7 @@ type compiled struct {
 	query         rego.PreparedEvalQuery // data.aigov: rules for requests
 	toolQuery     rego.PreparedEvalQuery // data.aigov.tool_calls: rules for tool calls
 	responseQuery rego.PreparedEvalQuery // data.aigov.response: rules for answer text
+	blockedTerms  []string               // data.aigov.blocked_terms, read once per version
 	version       string
 }
 
@@ -80,6 +81,13 @@ func Load(ctx context.Context, dir string, log *slog.Logger) (*Engine, error) {
 // Version identifies the active policy files (a short content hash).
 func (e *Engine) Version() string {
 	return e.current.Load().version
+}
+
+// BlockedTerms returns the terms the active policy blocks
+// (data.aigov.blocked_terms). The PII check uses them so it never redacts
+// a blocked term before the policy can see it.
+func (e *Engine) BlockedTerms() []string {
+	return e.current.Load().blockedTerms
 }
 
 // Evaluate runs the active policy on input. It returns the result and the
@@ -225,7 +233,17 @@ func compile(ctx context.Context, files map[string]string, version string) (*com
 	if err != nil {
 		return nil, err
 	}
-	return &compiled{query: q, toolQuery: tq, responseQuery: rq, version: version}, nil
+	// blocked_terms doesn't depend on the input, so it is read once here.
+	// A policy without it simply has no blocked terms.
+	bq, err := prepare(ctx, files, "data.aigov.blocked_terms")
+	if err != nil {
+		return nil, err
+	}
+	var terms []string
+	if rs, err := bq.Eval(ctx); err == nil && len(rs) > 0 && len(rs[0].Expressions) > 0 {
+		terms = toStrings(rs[0].Expressions[0].Value)
+	}
+	return &compiled{query: q, toolQuery: tq, responseQuery: rq, blockedTerms: terms, version: version}, nil
 }
 
 func prepare(ctx context.Context, files map[string]string, query string) (rego.PreparedEvalQuery, error) {

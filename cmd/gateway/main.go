@@ -118,7 +118,10 @@ func run(log *slog.Logger) error {
 			log.Info("ner sidecar ready", "url", cfg.NERURL)
 		}
 		nerCancel()
-		names = client
+		// Terms the policy blocks are never redacted as names, or the
+		// policy couldn't see them (see pii.Protect).
+		names = pii.Protect(client, rules.BlockedTerms)
+		nerPing = client.Ping
 		nerPing = client.Ping
 	} else {
 		log.Warn("NER_URL not set: names and places are not detected")

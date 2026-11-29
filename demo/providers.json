@@ -1,0 +1,23 @@
+{
+  "providers": [
+    {
+      "name": "demo-eu",
+      "base_url": "http://mockllm:8000",
+      "api_key_env": "DEMO_PROVIDER_KEY",
+      "region": "eu",
+      "models": ["demo-eu-small"]
+    },
+    {
+      "name": "demo-us",
+      "base_url": "http://mockllm:8000",
+      "api_key_env": "DEMO_PROVIDER_KEY",
+      "region": "us",
+      "models": ["demo-us-large"]
+    }
+  ],
+  "allowed_regions": {
+    "minimal": ["eu", "us"],
+    "limited": ["eu", "us"],
+    "high": ["eu"]
+  }
+}

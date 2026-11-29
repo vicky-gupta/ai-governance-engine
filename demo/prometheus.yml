@@ -1,0 +1,15 @@
+# Prometheus for the demo: scrapes the gateway container directly.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: aigov
+    static_configs:
+      - targets: ["gateway:9091"]
+    authorization:
+      type: Bearer
+      credentials: demo-metrics-token # DEMO ONLY: a fixed token, fine on a laptop
