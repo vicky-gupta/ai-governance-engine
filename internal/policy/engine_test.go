@@ -204,3 +204,25 @@ func TestBlockedTerms(t *testing.T) {
 		}
 	}
 }
+
+// How long one policy decision takes on the real policy:
+// go test -run '^$' -bench Evaluate -benchmem ./internal/policy
+func BenchmarkEvaluate(b *testing.B) {
+	e, err := Load(context.Background(), policyDir, discardLogger())
+	if err != nil {
+		b.Fatal(err)
+	}
+	input := map[string]any{
+		"system":   map[string]any{"name": "support-bot", "owner": "cx", "risk_tier": "limited"},
+		"model":    "demo-eu-small",
+		"stream":   false,
+		"tools":    []any{"issue_refund"},
+		"messages": []any{map[string]any{"role": "user", "text": "Where is my order A-1001? I am [EMAIL_1]."}},
+	}
+	ctx := context.Background()
+	for b.Loop() {
+		if _, _, err := e.Evaluate(ctx, input); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

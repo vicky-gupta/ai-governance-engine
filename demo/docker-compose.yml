@@ -38,7 +38,7 @@ services:
     image: aigov:demo
     entrypoint: ["/usr/local/bin/mockllm"]
     environment:
-      MOCK_LATENCY: 150ms
+      MOCK_LATENCY: ${MOCK_LATENCY:-150ms} # the benchmark sets 0s
 
   gateway:
     build: ..
@@ -74,6 +74,22 @@ services:
       PUBLIC_URL: http://localhost:8080
       ADMIN_TOKEN: demo-admin-token
     restart: "no"
+
+  # The benchmark (cmd/bench). Not started by "up"; run it with:
+  #   docker compose -f demo/docker-compose.yml --profile bench run --rm bench -n 500 -c 1
+  # It runs inside the demo's network, so Docker's port forwarding on the
+  # host doesn't add to the times.
+  bench:
+    build: ..
+    image: aigov:demo
+    profiles: ["bench"]
+    entrypoint: ["/usr/local/bin/bench", "-gateway", "http://gateway:8080", "-direct", "http://mockllm:8000",
+                 "-metrics", "http://gateway:9091/metrics", "-system", "support-bot"]
+    depends_on:
+      - gateway
+    environment:
+      ADMIN_TOKEN: demo-admin-token
+      METRICS_TOKEN: demo-metrics-token
 
   prometheus:
     image: prom/prometheus:v3.5.0
