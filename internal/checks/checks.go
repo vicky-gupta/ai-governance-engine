@@ -125,6 +125,7 @@ func (c Policy) Check(ctx context.Context, req *pipeline.Request) pipeline.Decis
 			"risk_tier": string(req.System.RiskTier),
 		},
 		"model":    req.Model,
+		"stream":   req.Stream(),
 		"provider": req.Provider,
 		"region":   req.Region,
 		"messages": messages,
