@@ -17,6 +17,7 @@ type Deps struct {
 	Models http.Handler // GET /v1/models: auth + proxy
 	Admin  http.Handler // the /admin API
 	Review http.Handler // the /review API for human reviewers
+	UI     http.Handler // the compliance dashboard under /ui/; nil: not served
 
 	// Observe, if set, is called after every request (for metrics).
 	// route is the pattern that matched, or "" if none did.
@@ -45,6 +46,13 @@ func (s *Server) Handler() http.Handler {
 	// Registry management. The admin handler does its own routing.
 	mux.Handle("/admin/", s.deps.Admin)
 	mux.Handle("/review/", s.deps.Review)
+
+	// The dashboard. It calls /admin on this same origin, with the admin
+	// token the user signs in with.
+	if s.deps.UI != nil {
+		mux.Handle("GET /ui/", s.deps.UI)
+		mux.Handle("GET /ui", http.RedirectHandler("/ui/", http.StatusMovedPermanently))
+	}
 
 	return s.logRequests(mux)
 }

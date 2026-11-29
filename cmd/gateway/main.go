@@ -35,6 +35,7 @@ import (
 	"github.com/vicky-gupta/ai-governance-engine/internal/toolguard"
 	"github.com/vicky-gupta/ai-governance-engine/internal/usage"
 	"github.com/vicky-gupta/ai-governance-engine/internal/vault"
+	"github.com/vicky-gupta/ai-governance-engine/web"
 )
 
 func main() {
@@ -195,6 +196,7 @@ func run(log *slog.Logger) error {
 			Models:  requireKey(limit(catalog.ModelsHandler(cat))),
 			Admin:   adminAPI,
 			Review:  approval.ReviewAPI(approvals, decisions, log),
+			UI:      web.Handler(),
 			Observe: m.ObserveHTTP,
 		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,

@@ -106,3 +106,28 @@ func TestRouting(t *testing.T) {
 		})
 	}
 }
+
+// The dashboard is served under /ui/ only when it is configured, and /ui
+// redirects there.
+func TestUI(t *testing.T) {
+	deps := testDeps()
+	h := New(deps).Handler()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/ui/", nil))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("without UI: %d, want 404", w.Code)
+	}
+
+	deps.UI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("dashboard")) })
+	h = New(deps).Handler()
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/ui/assets/app.js", nil))
+	if w.Body.String() != "dashboard" {
+		t.Errorf("/ui/assets/app.js not sent to the UI handler: %d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/ui", nil))
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/ui/" {
+		t.Errorf("/ui: %d %s", w.Code, w.Header().Get("Location"))
+	}
+}

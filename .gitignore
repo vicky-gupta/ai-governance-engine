@@ -9,3 +9,6 @@ __pycache__/
 .pytest_cache/
 deploy/prometheus/metrics-token
 .env
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
