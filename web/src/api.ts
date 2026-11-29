@@ -1,9 +1,16 @@
-import type { AISystem, AuditEntry, ChainCheck, Report, UsageRow } from "./types";
+import type { AISystem, Approval, ApprovalStatus, AuditEntry, ChainCheck, HeldContent, Report, UsageRow } from "./types";
 
-// The admin token lives in sessionStorage: it is gone when the tab closes,
-// and it is never written to localStorage or a cookie. Every call sends it
-// as a bearer token, the same way the PowerShell examples do.
-const TOKEN_KEY = "aigov.adminToken";
+// Two kinds of people sign in. Compliance staff use the admin token
+// (ADMIN_TOKEN) and see the records. Reviewers use their own reviewer
+// token (aigovr_...) and decide on held requests; every decision carries
+// their name into the audit log.
+export type Role = "admin" | "reviewer";
+
+// The token lives in sessionStorage: it is gone when the tab closes, and
+// it is never written to localStorage or a cookie. Every call sends it as
+// a bearer token, the same way the PowerShell examples do.
+const TOKEN_KEY = "aigov.token";
+const ROLE_KEY = "aigov.role";
 
 export function getToken(): string | null {
   try {
@@ -13,10 +20,23 @@ export function getToken(): string | null {
   }
 }
 
-export function setToken(token: string | null) {
+export function getRole(): Role {
   try {
-    if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    else sessionStorage.removeItem(TOKEN_KEY);
+    return sessionStorage.getItem(ROLE_KEY) === "reviewer" ? "reviewer" : "admin";
+  } catch {
+    return "admin";
+  }
+}
+
+export function setToken(token: string | null, role: Role = "admin") {
+  try {
+    if (token) {
+      sessionStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.setItem(ROLE_KEY, role);
+    } else {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(ROLE_KEY);
+    }
   } catch {
     // Storage blocked (private mode): the token only lasts until reload.
   }
@@ -58,10 +78,10 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   return (await call(path, init)).json() as Promise<T>;
 }
 
-// checkToken tries a token before it is saved, so a typo is caught on the
-// sign-in screen.
-export async function checkToken(token: string): Promise<void> {
-  await call("/admin/systems", {}, token);
+// checkToken tries a token before it is saved, so a typo (or the wrong
+// kind of token) is caught on the sign-in screen.
+export async function checkToken(token: string, role: Role): Promise<void> {
+  await call(role === "admin" ? "/admin/systems" : "/review/approvals", {}, token);
 }
 
 export const api = {
@@ -76,6 +96,19 @@ export const api = {
     json<Report>(`/admin/reports/systems/${encodeURIComponent(systemID)}?from=${from}&to=${to}`),
   reportHTML: (systemID: string, from: string, to: string) =>
     call(`/admin/reports/systems/${encodeURIComponent(systemID)}?from=${from}&to=${to}&format=html`).then((r) => r.blob()),
+  // Reviewer calls. decide sends back the content_hash of what was shown:
+  // if the content changed in the meantime, the gateway refuses (409).
+  queue: (status: ApprovalStatus) =>
+    json<{ data: Approval[] }>(`/review/approvals?status=${status}`).then((r) => r.data),
+  approval: (id: string) =>
+    json<{ approval: Approval; content: HeldContent }>(`/review/approvals/${encodeURIComponent(id)}`),
+  decide: (id: string, approve: boolean, seenHash: string, note: string) =>
+    json<Approval>(`/review/approvals/${encodeURIComponent(id)}/${approve ? "approve" : "reject"}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seen_hash: seenHash, note }),
+    }),
+
   verifyReport: (reportJSON: string) =>
     json<{ intact: boolean; recorded: boolean }>("/admin/reports/verify", {
       method: "POST",

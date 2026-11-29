@@ -51,6 +51,7 @@ type Approval struct {
 	RequestID       string     `json:"request_id"`
 	RequestHash     string     `json:"-"`
 	SystemID        string     `json:"ai_system_id"`
+	SystemName      string     `json:"ai_system"` // for the review queue; not stored here
 	Status          Status     `json:"status"`
 	Expired         bool       `json:"expired"`
 	ContentHash     string     `json:"content_hash"`

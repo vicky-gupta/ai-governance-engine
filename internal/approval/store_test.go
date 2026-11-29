@@ -355,3 +355,31 @@ func TestCountPending(t *testing.T) {
 		t.Errorf("pending = %d, want %d", after, before+1)
 	}
 }
+
+// The queue shows which AI system each approval comes from, by its
+// registered name, without opening (decrypting) the content.
+func TestListShowsSystemName(t *testing.T) {
+	s, pool := testStore(t, time.Hour)
+	ctx := context.Background()
+	h := held(t, pool)
+	id, err := s.Open(ctx, h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want string
+	pool.QueryRow(ctx, "SELECT name FROM ai_systems WHERE id = $1", h.SystemID).Scan(&want)
+
+	list, err := s.List(ctx, Pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range list {
+		if a.ID == id {
+			if a.SystemName != want {
+				t.Errorf("SystemName = %q, want %q", a.SystemName, want)
+			}
+			return
+		}
+	}
+	t.Fatal("new approval not in the pending list")
+}

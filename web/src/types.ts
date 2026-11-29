@@ -84,3 +84,32 @@ export interface Report {
   disclaimer: string;
   hash: string;
 }
+
+// Review (Module 10). A reviewer sees the redacted content that was held
+// and decides on exactly that: content_hash goes back as seen_hash.
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "used";
+
+export interface Approval {
+  id: string;
+  kind: "request" | "tool_calls";
+  request_id: string;
+  ai_system_id: string;
+  ai_system: string;
+  status: ApprovalStatus;
+  expired: boolean;
+  content_hash: string;
+  created_at: string;
+  expires_at: string;
+  decided_by?: string;
+  decided_at?: string;
+  note?: string;
+  used_at?: string;
+}
+
+export interface HeldContent {
+  ai_system: string;
+  model: string;
+  held_because: string;
+  messages: { role: string; text: string }[];
+  tool_calls?: { name: string; arguments: string }[];
+}

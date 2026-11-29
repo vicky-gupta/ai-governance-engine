@@ -278,13 +278,16 @@ const selectApproval = `
 		a.expires_at <= now() AND a.status IN ('pending', 'approved'),
 		a.content_hash, a.created_at, a.expires_at,
 		COALESCE(r.name, ''), a.decided_at, a.note, a.used_at, COALESCE(a.used_by_request_id, ''),
+		COALESCE(s.name, ''),
 		a.content
-	FROM approvals a LEFT JOIN reviewers r ON r.id = a.decided_by`
+	FROM approvals a
+	LEFT JOIN reviewers r ON r.id = a.decided_by
+	LEFT JOIN ai_systems s ON s.id = a.ai_system_id`
 
 // fields lists where each column of selectApproval goes, in order.
 func (a *Approval) fields() []any {
 	return []any{&a.ID, &a.Kind, &a.RequestID, &a.RequestHash, &a.SystemID, &a.Status, &a.Expired, &a.ContentHash,
-		&a.CreatedAt, &a.ExpiresAt, &a.DecidedBy, &a.DecidedAt, &a.Note, &a.UsedAt, &a.UsedByRequestID}
+		&a.CreatedAt, &a.ExpiresAt, &a.DecidedBy, &a.DecidedAt, &a.Note, &a.UsedAt, &a.UsedByRequestID, &a.SystemName}
 }
 
 // CreateReviewer adds a reviewer and returns their token. The token is
