@@ -1,305 +1,241 @@
-# AI Governance Engine
+# AI Governance Gateway
 
-<p>
-  <a href="https://github.com/vicky-gupta/ai-governance-engine/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/vicky-gupta/ai-governance-engine/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/vicky-gupta/ai-governance-engine">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/vicky-gupta/ai-governance-engine"></a>
-  <img alt="Status" src="https://img.shields.io/badge/status-early%20development-orange">
-  <img alt="EU AI Act" src="https://img.shields.io/badge/EU%20AI%20Act-aware-blue">
-  <img alt="GDPR" src="https://img.shields.io/badge/GDPR-aware-blue">
-  <img alt="Policy as code" src="https://img.shields.io/badge/policy--as--code-OPA%20%2F%20Rego-7D9199">
-  <a href="https://github.com/vicky-gupta/ai-governance-engine/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22"><img alt="Good first issues" src="https://img.shields.io/github/issues/vicky-gupta/ai-governance-engine/good%20first%20issue?label=good%20first%20issues&color=7057ff"></a>
-  <img alt="Last commit" src="https://img.shields.io/github/last-commit/vicky-gupta/ai-governance-engine">
-  <a href="https://github.com/vicky-gupta/ai-governance-engine/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/vicky-gupta/ai-governance-engine?style=social"></a>
-</p>
+**A self-hosted gateway between your AI systems and the model providers they call, built for EU companies working under the EU AI Act and the GDPR.**
 
-**An open-source AI governance gateway for EU companies.** It sits between your applications and LLM providers, and checks every AI request before it leaves the company: it redacts personal data, keeps high-risk systems on EU-hosted models, applies policy-as-code rules, holds sensitive decisions for human review, and writes every decision to a tamper-evident audit log.
+Every request is tied to a registered AI system, checked against your rules, stripped of personal data, routed only to providers in allowed regions, and written to a tamper-evident audit log. Risky requests and tool calls wait for a named human reviewer. Compliance staff get a dashboard and sealed reports; operators get Prometheus metrics and alerts.
 
-> **Status:** early development, built in public. 7 of 16 modules are done ([roadmap](#roadmap)). Not production-ready yet.
+It speaks the OpenAI API, so an existing app only changes its base URL.
+
+[![CI](https://github.com/vicky-gupta/ai-governance-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/vicky-gupta/ai-governance-engine/actions/workflows/ci.yml)
+![Go](https://img.shields.io/badge/Go-gateway-00ADD8)
+![OPA](https://img.shields.io/badge/policies-OPA%20%2F%20Rego-7D9199)
+
+> **Not legal advice.** The gateway produces evidence and enforces technical controls. Whether that is enough for your obligations is for your legal and compliance team to decide.
 
 ---
 
-## Why
+## Try it in one command
 
-Teams across a company call LLMs directly, each with their own keys and no shared rules. Personal data ends up in prompts, nobody can say which AI systems exist, and nobody can prove afterwards what was sent or decided.
+No API keys needed: a mock model provider stands in for real models.
 
-The **EU AI Act** and **GDPR** ask companies to know their AI systems, control how they use personal data, keep humans in charge of important decisions, and keep records. This project turns those requirements into technical controls that run on every request, in one place.
+```bash
+docker compose -f demo/docker-compose.yml up --build -d
+docker compose -f demo/docker-compose.yml logs -f seed
+```
 
-## What it does today
+The first build takes a few minutes (it downloads five spaCy language models). The seed then registers three AI systems and runs twelve scenarios, one for each kind of decision, and checks each outcome:
 
-| Control | What happens |
+| # | Scenario | AI system | Outcome |
+|--:|---|---|---|
+| 1 | Ordinary question | support-bot | 200 |
+| 2 | Email and IBAN in the prompt | support-bot | 200, the model only sees `[EMAIL_1]`, `[IBAN_1]` |
+| 3 | Model not in the approved catalog | support-bot | 403 block |
+| 4 | Blocked term in the request | support-bot | 403 block |
+| 5 | Blocked term in the model's answer | support-bot | 403 block |
+| 6 | Tool that isn't approved for this system | support-bot | 403 block |
+| 7 | Refund of 40 EUR (tool call) | support-bot | 200 |
+| 8 | Refund of 250 EUR (tool call) | support-bot | 403 held for a reviewer |
+| 9 | Credit decision about a person | loan-agent | 403 held for a reviewer |
+| 10 | High-risk system on a US-hosted model | loan-agent | 403 block |
+| 11 | High-risk system asking to stream | loan-agent | 403 block |
+| 12 | Social scoring (AI Act Art. 5) | social-scorer | 403 block |
+
+Then open:
+
+| | |
 |---|---|
-| **AI system registry** | Every app is registered with an owner, a purpose and an EU AI Act risk tier (`minimal`, `limited`, `high`, `unacceptable`), and gets its own gateway API key. Provider keys never leave the gateway. |
-| **Prohibited systems** | Systems classified as `unacceptable` (AI Act Article 5) can be recorded in the inventory but can never call a model. |
-| **Model allowlist and EU routing** | Only models listed in `providers.json` can be used. Each risk tier has allowed regions, so high-risk systems can be limited to EU-hosted providers. |
-| **PII redaction** | IBANs, payment cards, emails, international phone numbers, German tax IDs and Spanish national IDs are replaced with tokens like `[IBAN_1]`. Checksums (mod 97, Luhn, official check digits) keep false positives low. |
-| **Encrypted PII vault** | Original values are stored with AES-256-GCM, so authorised admins can look them up (every lookup is audited) and a person's data can be erased on request (GDPR Article 17). |
-| **Policy-as-code** | Rules are written in [Rego](https://www.openpolicyagent.org/docs/latest/policy-language/) (Open Policy Agent): block, hold for human review, or cap tokens. Policies have their own tests and reload without a restart; a broken edit is rejected and the previous version stays active. |
-| **Tamper-evident audit log** | Every decision is written to a SHA-256 hash chain in an append-only table. Editing, deleting or reordering any record is detected, down to the exact entry. The log stores hashes of request bodies, never the prompts themselves. |
-| **OpenAI-compatible API** | Apps change one line (the base URL) to adopt it. Streaming works. |
+| **Dashboard** | http://localhost:8080/ui/ (Compliance: `demo-admin-token`; Reviewer: the token the seed prints) |
+| **Grafana** | http://localhost:3001 (admin / admin) |
+| **Prometheus alerts** | http://localhost:9090/alerts |
+
+`docker compose -f demo/docker-compose.yml down -v` removes everything. All secrets in `demo/` are fixed and public: demo only.
+
+---
+
+## What it does, and what it supports
+
+| Control | How | Supports |
+|---|---|---|
+| **AI system registry** | Every API key belongs to a registered system with an owner, purpose and risk tier (minimal, limited, high, unacceptable). Unacceptable-risk systems are refused outright. | AI Act Art. 5, Art. 26 |
+| **Approved models and regions** | A catalog lists the models each provider may serve and where it is hosted. High-risk systems may only use EU-hosted models. | GDPR Art. 44–49 |
+| **Personal data redaction** | Emails, IBANs, card numbers, phone numbers, German tax IDs and Spanish DNIs by pattern; names and places with a Presidio + spaCy sidecar (de, en, fr, es, it). The model sees `[EMAIL_1]`; originals are encrypted (AES-256-GCM) in a vault, revealed only through an audited admin call, and erasable on request. | GDPR Art. 5(1)(c), Art. 17 |
+| **Policy as code** | Rules in Rego (Open Policy Agent), reloaded every two seconds; a version that doesn't compile is rejected and the last good one stays. Rules for requests, tool calls and answers, each with tests. | |
+| **Tool-call guard** | A model's tool calls are checked before the agent can run them: unapproved tools are blocked, risky ones (e.g. refunds over 100 EUR) held. | AI Act Art. 14 |
+| **Answer guard** | The model's answer is checked before it is delivered: for personal data the model came up with itself, and for content the policy forbids. A streamed answer can only be checked after it went out, so high-risk systems may not stream. | GDPR Art. 5(1)(c) |
+| **Human oversight** | Held requests and tool calls wait for a named reviewer, who decides on exactly the content shown (a hash of it is checked). An approved tool call is replayed as approved: the model is not asked again. | AI Act Art. 14, GDPR Art. 22 |
+| **Tamper-evident audit log** | Every decision, with the checks it went through, in a SHA-256 hash chain in Postgres. One call verifies the whole chain. | AI Act Art. 12, Art. 26 |
+| **Compliance reports** | Per system and period: decisions, redactions, routing, human oversight, usage, integrity. Sealed with a hash that is itself recorded in the audit log, so a saved report can be verified later. | GDPR Art. 30, AI Act Art. 26 |
+| **Rate limits and token budgets** | Per system, in Redis and Postgres. | |
+| **Observability** | Prometheus metrics (decisions, time per check, provider latency, tokens), a provisioned Grafana dashboard, eight unit-tested alert rules. | |
+
+The articles are where each control helps, not a claim of compliance. Each report prints the same kind of mapping, with that disclaimer.
+
+---
 
 ## How it works
 
 ```mermaid
-flowchart LR
-    Apps["Your AI apps<br/>(any OpenAI-compatible client)"] -->|gateway key| Auth
+flowchart TD
+    App["AI system<br/>(your app or agent)"]
+    Auth["① API key → registered AI system<br/>owner · purpose · risk tier"]
+    Limit["② Rate limit"]
+    Checks["③ Request checks<br/>model catalog + region<br/>token budget<br/>personal data → [EMAIL_1]<br/>policy (OPA)"]
+    Provider["Model provider<br/>(only allowed regions)"]
+    Guards["⑤ Answer checks<br/>tool calls · answer text"]
+    Audit[("⑥ Audit log<br/>hash chain, Postgres")]
+    Review["Human reviewer<br/>dashboard /ui"]
+    NER["NER sidecar<br/>Presidio + spaCy"]
+    Redis[("Redis")]
 
-    subgraph Gateway["AI Governance Gateway"]
-        direction TB
-        Auth["1. Identify the AI system<br/>and its risk tier"] --> Model["2. Approved model?<br/>Allowed region?"]
-        Model --> PII["3. Redact personal data"]
-        PII --> Policy["4. Apply policy (OPA)<br/>allow · modify · block · hold"]
-        Policy --> Audit["5. Write the audit log"]
-    end
+    App -->|"OpenAI API"| Auth --> Limit --> Checks
+    Checks -->|"④ redacted request"| Provider
+    Provider -->|"answer"| Guards
+    Guards -->|"recorded first, then delivered"| Audit
+    Audit -->|"checked answer"| App
+    Checks -.->|"hold"| Review
+    Guards -.->|"hold"| Review
+    NER --- Checks
+    Redis --- Limit
 
-    Audit --> Providers["LLM providers<br/>OpenAI · Mistral · Groq · …"]
-    Gateway -.-> DB[("PostgreSQL<br/>registry · audit log · encrypted vault")]
+    classDef gw fill:#131C31,stroke:#FBBF24,color:#E2E8F0
+    classDef ext fill:#0F172A,stroke:#475569,color:#CBD5E1
+    classDef human fill:#0F172A,stroke:#2DD4BF,color:#E2E8F0
+    class Auth,Limit,Checks,Guards gw
+    class App,Provider,NER,Redis,Audit ext
+    class Review human
 ```
 
-Every response carries an `X-Request-ID` (the key to its audit entry) and an `X-Aigov-Decision` header (`allow`, `modify`, `block` or `hold`).
+1. **Who is calling?** The API key identifies the AI system, and with it the risk tier and the rules that apply.
+2. **Rate limit.** Counters in Redis, shared by every gateway instance.
+3. **Request checks, in order.** Each one can allow, modify, hold or block, and later checks see the modified request. Personal data is redacted *before* the policy runs, so the policy (and everything after it) only ever sees redacted text. Terms the policy blocks are never redacted as names, so it can still see them.
+4. **Forward.** Only the redacted request leaves, and only to a provider in an allowed region.
+5. **Answer checks.** The whole answer is held back until its tool calls and its text are checked. A streamed answer passes through as it comes and is checked afterwards (recorded, but too late to stop), which is why high-risk systems may not stream.
+6. **Record, then answer.** The decision is written to the audit log first. If it can't be recorded, the answer is withheld.
 
-**Example:** a user writes *"Transfer 500 EUR from DE89 3704 0044 0532 0130 00 and confirm to anna.schmidt@example.com"*. The model receives *"Transfer 500 EUR from [IBAN_1] and confirm to [EMAIL_1]"*.
+### It fails closed
 
-## Tech stack
+| If this is down … | the gateway … |
+|---|---|
+| Postgres (audit log) | withholds every answer: nothing goes out unrecorded |
+| NER sidecar | blocks requests: it can't promise names are removed |
+| The policy can't be evaluated | blocks |
+| A reviewer decision can't be recorded | refuses the decision |
+| Redis | **lets requests through without a rate limit**, logs it and counts it in a metric. This is the one deliberate exception: a missing rate limit is a smaller risk than an outage. |
 
-Go (standard library HTTP server and reverse proxy) · PostgreSQL (pgx) · Open Policy Agent · AES-256-GCM and HMAC-SHA256 · Docker Compose · GitHub Actions
+`/readyz` reports `ready`, `degraded` (Redis down) or `not ready` (503), so a load balancer can act on it.
 
 ---
 
-## Quick start
+## Use it from your app
 
-### Prerequisites
+Point any OpenAI-compatible client at the gateway and use a gateway API key:
 
-- [Go](https://go.dev/dl/) (the version in `go.mod` or newer)
-- [Docker](https://www.docker.com/products/docker-desktop/) with Docker Compose
-- An API key for an OpenAI-compatible provider (for example Groq, Mistral or OpenAI)
+```python
+from openai import OpenAI
 
-### 1. Clone and start PostgreSQL
-
-```bash
-git clone https://github.com/vicky-gupta/ai-governance-engine.git
-cd ai-governance-engine
-docker compose up -d
+client = OpenAI(base_url="http://localhost:8080/v1", api_key="aigov_…")
+reply = client.chat.completions.create(
+    model="demo-eu-small",  # must be in the gateway's catalog
+    messages=[{"role": "user", "content": "Where is my order A-1001?"}],
+)
 ```
 
-### 2. Configure your provider
-
-Edit `providers.json` and list the model IDs you want to allow. API keys are not stored in this file; it names the environment variable that holds each key:
-
-```json
-{
-  "providers": [
-    {
-      "name": "groq",
-      "base_url": "https://api.groq.com/openai",
-      "api_key_env": "GROQ_API_KEY",
-      "region": "us",
-      "models": ["your-model-id"]
-    }
-  ],
-  "allowed_regions": {
-    "minimal": ["eu", "us"],
-    "limited": ["eu", "us"],
-    "high": ["eu"]
-  }
-}
-```
-
-> The `region` is what the gateway enforces. Whether a provider really processes data in that region depends on your contract with it.
-
-### 3. Set the secrets and run
-
-**Linux / macOS:**
-
-```bash
-export GROQ_API_KEY="your-provider-key"
-export ADMIN_TOKEN="$(openssl rand -hex 24)"
-export PII_VAULT_KEY="$(openssl rand -base64 32)"
-go run ./cmd/gateway
-```
-
-**Windows (PowerShell):**
-
-```powershell
-$env:GROQ_API_KEY = "your-provider-key"
-$env:ADMIN_TOKEN = [guid]::NewGuid().ToString("N")
-$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-$env:PII_VAULT_KEY = [Convert]::ToBase64String($b)
-go run ./cmd/gateway
-```
-
-Keep `PII_VAULT_KEY` safe: if you lose or change it, values already in the vault can no longer be decrypted.
-
-On start, the gateway applies database migrations, loads the catalog and policies, and listens on `:8080`.
-
-### 4. Register an AI system and get a key
-
-```bash
-curl -X POST http://localhost:8080/admin/systems \
-  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{"name":"support-bot","owner":"customer-service","purpose":"Answers customer questions","risk_tier":"limited"}'
-
-# Use the "id" from the response:
-curl -X POST http://localhost:8080/admin/systems/SYSTEM_ID/keys \
-  -H "Authorization: Bearer $ADMIN_TOKEN"
-```
-
-The response contains the gateway key (`aigov_…`). It is shown once; only its hash is stored.
-
-### 5. Send a request through the gateway
-
-```bash
-curl -i http://localhost:8080/v1/chat/completions \
-  -H "Authorization: Bearer aigov_YOUR_KEY" -H "Content-Type: application/json" \
-  -d '{"model":"your-model-id","messages":[{"role":"user","content":"My IBAN is DE89 3704 0044 0532 0130 00. Repeat it back."}]}'
-```
-
-The model only ever sees `[IBAN_1]`. Then check the audit trail:
-
-```bash
-curl http://localhost:8080/admin/audit?limit=5 -H "Authorization: Bearer $ADMIN_TOKEN"
-curl http://localhost:8080/admin/audit/verify -H "Authorization: Bearer $ADMIN_TOKEN"
-```
-
-Using the OpenAI SDK? Point its base URL at `http://localhost:8080/v1` and use your gateway key as the API key.
+Every response carries `X-Request-ID` (find it in the audit log) and `X-Aigov-Decision` (`allow`, `modify`, `hold` or `block`). A held request returns 403 with an approval ID; once a reviewer approves it, the agent sends the same request again with `X-Aigov-Approval: <id>`.
 
 ---
 
-## Configuration
+## Running it for real
 
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `ADMIN_TOKEN` | yes | | Protects the `/admin` API. At least 16 characters. |
-| `PII_VAULT_KEY` | yes | | 32 random bytes, base64-encoded. Encrypts the PII vault. |
-| Provider keys | yes | | One per provider, named by `api_key_env` in `providers.json` (e.g. `GROQ_API_KEY`). |
-| `DATABASE_URL` | no | `postgres://aigov:aigov@localhost:5432/aigov?sslmode=disable` | PostgreSQL connection string. |
-| `PROVIDERS_FILE` | no | `providers.json` | Provider and model catalog. |
-| `POLICY_DIR` | no | `policies` | Folder with the Rego policy files. |
-| `GATEWAY_ADDR` | no | `:8080` | Address the gateway listens on. |
+The demo is a starting point. For your own setup:
 
-The gateway refuses to start if a required setting is missing, the catalog is invalid, or the policies don't compile.
+1. **Run Postgres, Redis and the NER sidecar** (`ner/` has its Dockerfile).
+2. **Write your catalog** (`providers.json`): providers, their regions, their models, and which regions each risk tier may use. API keys are read from the environment variables it names.
+3. **Write your policies** in `policies/` (start from the ones here and their tests).
+4. **Start the gateway** (`docker build -t aigov .`) with:
 
-## Policies
+| Variable | Default | |
+|---|---|---|
+| `ADMIN_TOKEN` | *(required)* | For the admin API and the dashboard. At least 16 characters. |
+| `PII_VAULT_KEY` | *(required)* | 32 random bytes, base64. Encrypts the PII vault. Losing it makes stored values unreadable. |
+| `DATABASE_URL` | `postgres://aigov:aigov@localhost:5432/aigov?sslmode=disable` | Migrations run at startup. |
+| `REDIS_URL` | `redis://localhost:6379/0` | |
+| `NER_URL` | *(empty)* | The NER sidecar. Without it, only pattern-based redaction runs (and the gateway says so at startup). |
+| `PROVIDERS_FILE` | `providers.json` | |
+| `POLICY_DIR` | `policies` | |
+| `GATEWAY_ADDR` | `:8080` | |
+| `DEFAULT_RATE_LIMIT_RPM` | `60` | For systems without their own limit. |
+| `APPROVAL_TTL` | `24h` | How long a held request can be approved and used. |
+| `METRICS_ADDR` | `127.0.0.1:9091` | `/metrics` on its own port; `off` turns it off. |
+| `METRICS_TOKEN` | *(empty)* | Bearer token for `/metrics`. Set it whenever `METRICS_ADDR` isn't localhost. |
 
-Rules live in [`policies/aigov.rego`](policies/aigov.rego), with tests in [`policies/aigov_test.rego`](policies/aigov_test.rego). The gateway evaluates `data.aigov` and reads three results:
+5. **Register your AI systems, create their keys and reviewers** through the admin API:
 
-| Rule | Effect |
+| Endpoint | |
 |---|---|
-| `deny` | Any reason blocks the request (`403 policy_violation`). |
-| `hold` | Any reason pauses it for human review (`403 approval_required` until the approval workflow lands). |
-| `max_tokens` | Caps the response length; requests above the limit are modified. |
+| `POST /admin/systems`, `GET /admin/systems` | Register and list AI systems |
+| `POST /admin/systems/{id}/keys`, `DELETE /admin/keys/{id}` | API keys (shown once) |
+| `PUT/DELETE /admin/systems/{id}/rate-limit`, `…/token-budget` | Per-system limits |
+| `POST /admin/reviewers`, `GET /admin/reviewers`, `DELETE /admin/reviewers/{id}` | Human reviewers (token shown once) |
+| `GET /admin/audit`, `GET /admin/audit/verify` | Audit log and chain check |
+| `GET /admin/usage?month=YYYY-MM` | Tokens per system |
+| `GET /admin/reports/systems/{id}?from&to&format=json\|html`, `POST /admin/reports/verify` | Sealed reports |
+| `GET /admin/pii/{request_id}`, `POST /admin/pii/erase` | Reveal (audited) and erase personal data |
+| `GET /review/approvals`, `…/{id}`, `POST …/{id}/approve\|reject` | For reviewers, with their own token |
 
-The included rules block internal terms (e.g. `project falcon`), hold credit decisions made by high-risk systems for human review (GDPR Art. 22, AI Act Art. 14), and give high-risk systems a lower token limit. Edit the file while the gateway runs: the new version is active within seconds, and its version hash is recorded in every audit entry.
+Or use the dashboard at `/ui/`, which covers the read side and the reviewer workflow.
 
-## API reference
+---
 
-**Model API** (requires a gateway key: `Authorization: Bearer aigov_…`)
+## Performance
 
-| Method and path | Description |
-|---|---|
-| `POST /v1/chat/completions` | OpenAI-compatible chat completions, including streaming. |
-| `GET /v1/models` | The models the calling system is allowed to use. |
+Measured with `cmd/bench` against a mock provider that answers instantly, so only the gateway's own time counts ([full write-up](docs/benchmark.md)):
 
-**Admin API** (requires `Authorization: Bearer $ADMIN_TOKEN`)
+| | Added per request (p50) |
+|---|--:|
+| Gateway core: auth, rate limit, checks, audit write, metering | **≈ 3 ms** |
+| With name detection (NER sidecar) | ≈ 12 ms |
+| One policy decision (OPA, in process) | 0.13 ms |
+| Pattern-based redaction of a message (in process) | 0.035 ms |
 
-| Method and path | Description |
-|---|---|
-| `POST /admin/systems` | Register an AI system. |
-| `GET /admin/systems` | List AI systems. |
-| `POST /admin/systems/{id}/keys` | Issue a gateway key (shown once). |
-| `DELETE /admin/keys/{id}` | Revoke a key. |
-| `GET /admin/audit?limit=50` | Recent audit entries. |
-| `GET /admin/audit/verify` | Verify the whole hash chain. |
-| `GET /admin/pii/{request_id}` | Reveal the original values behind a request's tokens (audited). |
-| `POST /admin/pii/erase` | Erase every stored copy of a value: `{"kind":"EMAIL","value":"…"}`. |
+Name detection is the expensive part and the throughput limit; it scales with more sidecar workers.
 
-**Health:** `GET /healthz` (process alive), `GET /readyz` (database reachable), `GET /version`.
+---
 
-## Compliance mapping
-
-How the current controls relate to the regulations. This is a technical aid, **not legal advice**: compliance also depends on your organisation's processes, contracts and documentation.
-
-| Requirement | Control in this project |
-|---|---|
-| EU AI Act Art. 5: prohibited practices | `unacceptable` systems can never call a model. |
-| EU AI Act Art. 12: record-keeping | Hash-chained, append-only audit log of every decision. |
-| EU AI Act Art. 14: human oversight | Policy can hold requests for human review (approval workflow on the roadmap). |
-| GDPR Art. 5(1)(c): data minimisation | PII is redacted before leaving the company; the audit log stores hashes, not prompts. |
-| GDPR Art. 17: right to erasure | Erase endpoint deletes a person's values from the vault without breaking the audit chain. |
-| GDPR Art. 22: automated decisions | Credit decisions by high-risk systems are held for a human. |
-| GDPR Art. 32: security of processing | AES-256-GCM vault, hashed API keys, keyed fingerprints. |
-| GDPR Chapter V: international transfers | High-risk systems can be restricted to EU-hosted providers. |
-
-## Project structure
+## Project layout
 
 ```
-cmd/gateway/          entry point: config, wiring, graceful shutdown
-internal/
-  admin/              admin API: registry, keys, audit, PII vault
-  audit/              hash-chained audit log
-  auth/               gateway key authentication
-  catalog/            providers, models, regions; GET /v1/models
-  checks/             governance checks (model policy, PII, policy)
-  config/             environment configuration
-  db/                 connection pool and SQL migrations
-  pii/                PII detection, validation and redaction
-  pipeline/           decision pipeline and its HTTP middleware
-  policy/             OPA engine with hot reload
-  proxy/              reverse proxy and per-provider routing
-  registry/           AI systems and API keys
-  server/             routes and health endpoints
-  vault/              encrypted PII vault
-policies/             Rego policies and their tests
-providers.json        provider and model catalog
+cmd/gateway        the gateway
+cmd/mockllm        mock model provider (demo, benchmark)
+cmd/demo-seed      demo setup + twelve-scenario smoke test
+cmd/bench          latency benchmark
+internal/          one package per concern: auth, ratelimit, checks, pii, vault, policy,
+                   toolguard, outputguard, approval, audit, report, usage, metrics, …
+policies/          Rego policies and their tests
+ner/               the NER sidecar (Python, Presidio, spaCy)
+web/               the dashboard (React, TypeScript), embedded into the gateway
+deploy/            Prometheus config, alert rules and tests, Grafana dashboard
+demo/              the one-command demo
+docs/              benchmark write-up
 ```
 
-## Development
+**Development:** `go test ./...` (set `TEST_DATABASE_URL` and `TEST_REDIS_URL` to include the database tests), `cd web && npm run dev` for the dashboard, `docker run … promtool test rules` for the alerts. CI runs all of it, plus the demo's twelve scenarios as an end-to-end test.
 
-```bash
-go test ./...                 # unit tests, including the Rego policy tests
-```
+**Built with** Go · PostgreSQL · Redis · Open Policy Agent · Microsoft Presidio · spaCy · Prometheus · Grafana · React · TypeScript · Docker · GitHub Actions
 
-Database tests run when `TEST_DATABASE_URL` is set. Use a separate database, because the tests empty their tables:
+---
 
-```bash
-docker compose exec postgres createdb -U aigov aigov_test
-export TEST_DATABASE_URL="postgres://aigov:aigov@localhost:5432/aigov_test?sslmode=disable"
-go test ./...
-```
+## Limitations
 
-CI runs formatting, `go vet`, all tests with the race detector, and a build on every push.
+Known, and written down on purpose:
 
-## Roadmap
-
-- [x] 0 · Project setup and CI
-- [x] 1 · OpenAI-compatible reverse proxy with streaming
-- [x] 2 · AI system registry and gateway keys
-- [x] 3 · Decision pipeline (allow, modify, block, hold)
-- [x] 4 · Tamper-evident audit log
-- [x] 5 · Model allowlist and EU data-residency routing
-- [x] 6 · PII redaction and encrypted vault with GDPR erasure
-- [ ] 7 · Policy-as-code with OPA *(in progress)*
-- [ ] 8 · Budgets and rate limits
-- [ ] 9 · Response checks and AI agent tool-call control
-- [ ] 10 · Human-in-the-loop approvals
-- [ ] 11 · Multilingual PII detection (names, addresses)
-- [ ] 12 · Compliance evidence reports
-- [ ] 13 · Observability (OpenTelemetry, Prometheus, Grafana)
-- [ ] 14 · Dashboard
-- [ ] 15 · One-command demo and launch
-
-## Contributing
-
-Contributions are very welcome, and so are stars, which help others find the project.
-
-Good places to start (see issues labelled [`good first issue`](https://github.com/vicky-gupta/ai-governance-engine/labels/good%20first%20issue)):
-
-- **PII detectors for more EU countries**, such as the French NIR or the Italian Codice Fiscale. Each one is a regex, a checksum and tests in `internal/pii`.
-- **New policy rules** in `policies/aigov.rego`, with tests in Rego.
-- **Provider integrations and docs** for more OpenAI-compatible providers.
-
-Before opening a pull request, run `gofmt -w .`, `go vet ./...` and `go test ./...`. Please use test values only, never real personal data.
+- **Name detection misses some short, mixed-language text.** "My name is Anna Schmidt and I live in Berlin" is detected as German and the name is missed; in longer text it is found. Pattern-based data (emails, IBANs, …) is not affected.
+- **IBAN-like strings that fail the checksum are not redacted** (a mistyped IBAN stays visible).
+- **The output guard checks the answer's `content`**, not reasoning fields some models return separately.
+- **One token per role.** The dashboard signs in with the admin token or a reviewer token; there is no SSO, and no read-only auditor role yet. Reviewers see every system's queue.
+- **Token budgets are soft:** a request is checked against what was used before it, so the last request of a month can overshoot.
+- **Metrics are for operations, not evidence.** The audit log is the record.
+- **No alert notifications** (Alertmanager isn't set up) and **no distributed tracing**.
 
 ## License
 
-APACHE 2.0 (Will be added soon)
+See [LICENSE](LICENSE).
