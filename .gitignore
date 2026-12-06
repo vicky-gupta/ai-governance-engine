@@ -12,3 +12,7 @@ deploy/prometheus/metrics-token
 web/node_modules/
 web/dist/*
 !web/dist/.gitkeep
+headers.txt
+edited.json
+report-*.json
+report-*.html
