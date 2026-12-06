@@ -5,7 +5,7 @@
       "base_url": "https://api.groq.com/openai",
       "api_key_env": "GROQ_API_KEY",
       "region": "us",
-      "models": ["openai/gpt-oss-120b"]
+      "models": ["openai/gpt-oss-120b", "llama-3.1-8b-instant"]
     }
   ],
   "allowed_regions": {
