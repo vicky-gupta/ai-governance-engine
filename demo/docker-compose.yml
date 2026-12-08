@@ -58,6 +58,7 @@ services:
       PII_VAULT_KEY: ZGVtby1vbmx5LWtleS1kby1ub3QtdXNlLWluLXByb2Q= # "demo-only-key-do-not-use-in-prod"
       METRICS_ADDR: ":9091"
       METRICS_TOKEN: demo-metrics-token
+      EXPLAIN_SYSTEMS: ${EXPLAIN_SYSTEMS:-} # playground explanations; empty: off
     volumes:
       - ./providers.json:/demo/providers.json:ro
     ports:

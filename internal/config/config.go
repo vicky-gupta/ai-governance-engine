@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -21,6 +22,9 @@ type Config struct {
 	NERURL        string        // the NER sidecar for names and places; empty: not used
 	MetricsAddr   string        // where /metrics is served; "off" turns it off
 	MetricsToken  string        // if set, /metrics needs "Authorization: Bearer <token>"
+	// AI systems whose responses explain every decision (X-Aigov-Explain),
+	// for the public playground. Empty: no system does.
+	ExplainSystems []string
 }
 
 func Load() (Config, error) {
@@ -57,6 +61,13 @@ func Load() (Config, error) {
 	if len(cfg.AdminToken) < 16 {
 		return Config{}, fmt.Errorf("ADMIN_TOKEN is required and must be at least 16 characters")
 	}
+
+	for _, name := range strings.Split(os.Getenv("EXPLAIN_SYSTEMS"), ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			cfg.ExplainSystems = append(cfg.ExplainSystems, name)
+		}
+	}
+
 	return cfg, nil
 }
 

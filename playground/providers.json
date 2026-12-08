@@ -1,0 +1,16 @@
+{
+  "providers": [
+    {
+      "name": "groq",
+      "base_url": "https://api.groq.com/openai",
+      "api_key_env": "GROQ_API_KEY",
+      "region": "us",
+      "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    }
+  ],
+  "allowed_regions": {
+    "minimal": ["eu", "us"],
+    "limited": ["eu", "us"],
+    "high": ["eu"]
+  }
+}

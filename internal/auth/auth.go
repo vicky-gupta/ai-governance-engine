@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/vicky-gupta/ai-governance-engine/internal/apierr"
+	"github.com/vicky-gupta/ai-governance-engine/internal/explain"
 	"github.com/vicky-gupta/ai-governance-engine/internal/registry"
 )
 
@@ -56,14 +57,20 @@ func Middleware(lookup Lookup, log *slog.Logger) func(http.Handler) http.Handler
 				return
 			}
 
+			// For the playground's explanation, if one is being collected.   // NEW
+			ex := explain.From(r.Context())           // NEW
+			ex.System(sys.Name, string(sys.RiskTier)) // NEW
+
 			if sys.Status != "active" {
-				apierr.Write(w, http.StatusForbidden, "permission_denied",
-					"AI system '"+sys.Name+"' is disabled")
+				msg := "AI system '" + sys.Name + "' is disabled"
+				ex.Decide("access", "status", "block", msg, false)
+				apierr.Write(w, http.StatusForbidden, "permission_denied", msg)
 				return
 			}
 			if sys.RiskTier == registry.RiskUnacceptable {
-				apierr.Write(w, http.StatusForbidden, "permission_denied",
-					"AI system '"+sys.Name+"' is classified as unacceptable risk (EU AI Act, Article 5) and may not call models")
+				msg := "AI system '" + sys.Name + "' is classified as unacceptable risk (EU AI Act, Article 5) and may not call models"
+				ex.Decide("access", "risk_tier", "block", msg, false)
+				apierr.Write(w, http.StatusForbidden, "permission_denied", msg)
 				return
 			}
 

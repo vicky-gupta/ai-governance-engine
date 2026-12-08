@@ -19,6 +19,7 @@ import (
 
 	"github.com/vicky-gupta/ai-governance-engine/internal/apierr"
 	"github.com/vicky-gupta/ai-governance-engine/internal/audit"
+	"github.com/vicky-gupta/ai-governance-engine/internal/explain"
 	"github.com/vicky-gupta/ai-governance-engine/internal/pii"
 	"github.com/vicky-gupta/ai-governance-engine/internal/pipeline"
 	"github.com/vicky-gupta/ai-governance-engine/internal/policy"
@@ -190,6 +191,7 @@ func (c checker) record(ctx context.Context, action pipeline.Action, reason, ver
 	}
 	c.log.Info("answer checked", "request_id", c.req.ID, "ai_system", c.req.System.Name,
 		"action", action, "reason", reason)
+	explain.From(ctx).Decide("answer", checkName, string(action), reason, true) // NEW
 	return true
 }
 

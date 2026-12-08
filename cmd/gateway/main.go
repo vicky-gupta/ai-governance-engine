@@ -20,6 +20,7 @@ import (
 	"github.com/vicky-gupta/ai-governance-engine/internal/checks"
 	"github.com/vicky-gupta/ai-governance-engine/internal/config"
 	"github.com/vicky-gupta/ai-governance-engine/internal/db"
+	"github.com/vicky-gupta/ai-governance-engine/internal/explain"
 	"github.com/vicky-gupta/ai-governance-engine/internal/health"
 	"github.com/vicky-gupta/ai-governance-engine/internal/metrics"
 	"github.com/vicky-gupta/ai-governance-engine/internal/ner"
@@ -159,6 +160,13 @@ func run(log *slog.Logger) error {
 	}
 
 	requireKey := auth.Middleware(store, log)
+	// Only for the AI systems in EXPLAIN_SYSTEMS (the public playground):
+	// every response explains each decision. Outermost, so even auth's
+	// refusals are explained.
+	explainer := explain.Middleware(cfg.ExplainSystems)
+	if len(cfg.ExplainSystems) > 0 {
+		log.Warn("explanations are on for these AI systems; use this only for a demo", "systems", cfg.ExplainSystems)
+	}
 	limit := limiter.Middleware
 	runChecks := pipeline.Middleware(checkPipeline, decisions, approvals, log)
 	meter := usage.Middleware(m.Usage(usageStore), log)
@@ -195,7 +203,7 @@ func run(log *slog.Logger) error {
 		Handler: server.New(server.Deps{
 			Log:     log,
 			Ready:   health.Handler(probes, log),
-			Chat:    requireKey(limit(runChecks(guardOutput(guardTools(meter(router)))))),
+			Chat:    explainer(requireKey(limit(runChecks(guardOutput(guardTools(meter(router))))))),
 			Models:  requireKey(limit(catalog.ModelsHandler(cat))),
 			Admin:   adminAPI,
 			Review:  approval.ReviewAPI(approvals, decisions, log),

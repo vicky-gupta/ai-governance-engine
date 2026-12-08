@@ -18,6 +18,7 @@ import (
 
 	"github.com/vicky-gupta/ai-governance-engine/internal/apierr"
 	"github.com/vicky-gupta/ai-governance-engine/internal/audit"
+	"github.com/vicky-gupta/ai-governance-engine/internal/explain"
 	"github.com/vicky-gupta/ai-governance-engine/internal/pipeline"
 	"github.com/vicky-gupta/ai-governance-engine/internal/policy"
 )
@@ -134,6 +135,7 @@ func Middleware(p Policy, rec Recorder, approvals Approvals, log *slog.Logger) f
 			}
 			log.Info("tool calls checked", "request_id", req.ID, "ai_system", req.System.Name,
 				"action", action, "tools", names(calls), "reason", reason)
+			explain.From(r.Context()).Decide("answer", checkName, string(action), reason, true) // NEW
 
 			switch action {
 			case pipeline.Allow:
@@ -187,6 +189,7 @@ func replay(w http.ResponseWriter, r *http.Request, approvals Approvals, rec Rec
 		replace(w, http.StatusServiceUnavailable, "", "gateway_error", "audit log unavailable; response withheld")
 		return true
 	}
+	explain.From(r.Context()).Decide("answer", checkName, entry.Action, entry.Reason, true) // NEW
 	if err != nil {
 		replace(w, http.StatusForbidden, pipeline.Hold, "approval_invalid", entry.Reason)
 		return true

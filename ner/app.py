@@ -33,11 +33,21 @@ LINGUA = {
     Language.ITALIAN: "it",
 }
 
+# NER_LANGUAGES ("en,de") loads only some of the models: each takes memory,
+# and a small server can't hold all five. Build the image with the same
+# languages (SPACY_MODELS in the Dockerfile). Empty: all of them.
+_wanted = [c.strip() for c in os.environ.get("NER_LANGUAGES", "").split(",") if c.strip()]
+if _wanted:
+    MODELS = {c: m for c, m in MODELS.items() if c in _wanted}
+    LINGUA = {l: c for l, c in LINGUA.items() if c in MODELS}
+
 # The only entity types we report: the ones patterns can't find.
 ENTITIES = ["PERSON", "LOCATION"]
 
 # Used when the text is too short to tell its language ("Jürgen Müller").
 DEFAULT_LANGUAGE = os.environ.get("NER_DEFAULT_LANGUAGE", "en")
+if DEFAULT_LANGUAGE not in MODELS:
+    DEFAULT_LANGUAGE = next(iter(MODELS))
 MIN_SCORE = float(os.environ.get("NER_MIN_SCORE", "0.5"))
 MAX_CHARS = 100_000
 
@@ -46,12 +56,15 @@ nlp_engine = NlpEngineProvider(nlp_configuration={
     "models": [{"lang_code": code, "model_name": name} for code, name in MODELS.items()],
 }).create_engine()
 analyzer = AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=list(MODELS))
-detector = LanguageDetectorBuilder.from_languages(*LINGUA).build()
+# Telling languages apart needs at least two of them.
+detector = LanguageDetectorBuilder.from_languages(*LINGUA).build() if len(LINGUA) > 1 else None
 
 app = Flask(__name__)
 
 
 def detect_language(text: str) -> str:
+    if detector is None:
+        return DEFAULT_LANGUAGE
     lang = detector.detect_language_of(text)
     return LINGUA.get(lang, DEFAULT_LANGUAGE)
 

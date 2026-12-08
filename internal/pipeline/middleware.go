@@ -16,6 +16,7 @@ import (
 	"github.com/vicky-gupta/ai-governance-engine/internal/apierr"
 	"github.com/vicky-gupta/ai-governance-engine/internal/audit"
 	"github.com/vicky-gupta/ai-governance-engine/internal/auth"
+	"github.com/vicky-gupta/ai-governance-engine/internal/explain"
 )
 
 // Recorder writes audit entries. audit.Store implements it; tests use a fake.
@@ -194,6 +195,7 @@ func Middleware(p *Pipeline, rec Recorder, approvals Approvals, log *slog.Logger
 					"audit log unavailable; request not processed")
 				return
 			}
+			explainRequest(r.Context(), req, res, approved) // NEW
 
 			switch res.Action {
 			case Block:
@@ -228,6 +230,34 @@ func Middleware(p *Pipeline, rec Recorder, approvals Approvals, log *slog.Logger
 			r.Header.Set("Content-Length", strconv.Itoa(len(forward)))
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// explainRequest hands the request checks' outcome to the playground's
+// explanation, if one is being collected: the messages as the model
+// receives them (redacted), each check, and the decision.
+func explainRequest(ctx context.Context, req *Request, res Result, approved bool) {
+	c := explain.From(ctx)
+	if c == nil {
+		return
+	}
+	messages := make([]explain.Message, len(req.Messages))
+	for i, m := range req.Messages {
+		messages[i] = explain.Message{Role: m.Role(), Text: m.Text()}
+	}
+	steps := make([]explain.Step, len(res.Trace))
+	for i, s := range res.Trace {
+		steps[i] = explain.Step{Stage: "request", Check: s.Check, Action: string(s.Action), Reason: s.Reason,
+			DurationMS: float64(s.Duration.Microseconds()) / 1000}
+	}
+	c.Request(req.ID, req.Model, req.Provider, req.Region, messages, steps)
+	check := res.Check
+	if check == "" {
+		check = "pipeline" // allowed or modified: no single check decided
+	}
+	c.Decide("request", check, string(res.Action), res.Reason, true)
+	if res.Action == Allow || res.Action == Modify || approved {
+		c.Forwarded()
 	}
 }
 
