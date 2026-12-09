@@ -1,0 +1,82 @@
+# The public playground: the gateway, its dependencies and the playground
+# API, which is the only part reachable from outside.
+#
+#   cd playground
+#   copy .env.example .env      (then fill in .env)
+#   docker compose up -d --build
+#
+# Secrets come from playground/.env, which git ignores. Never commit it.
+name: aigov-playground
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: aigov
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: aigov
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aigov"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  ner:
+    build:
+      context: ../ner
+      args:
+        SPACY_MODELS: "en_core_web_md de_core_news_md" # only English and German: saves memory
+    environment:
+      NER_LANGUAGES: en,de
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/health')"]
+      interval: 5s
+      start_period: 120s
+      retries: 30
+    restart: unless-stopped
+
+  gateway:
+    build: ..
+    image: aigov:playground
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      ner: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://aigov:${POSTGRES_PASSWORD}@postgres:5432/aigov?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      NER_URL: http://ner:3000
+      PROVIDERS_FILE: /playground/providers.json
+      GROQ_API_KEY: ${GROQ_API_KEY:?set GROQ_API_KEY in .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
+      PII_VAULT_KEY: ${PII_VAULT_KEY:?set PII_VAULT_KEY in .env}
+      METRICS_ADDR: "off"
+      EXPLAIN_SYSTEMS: support-bot,loan-agent,social-scorer
+    volumes:
+      - ./providers.json:/playground/providers.json:ro
+    # No "ports": the gateway is only reachable inside this network.
+    restart: unless-stopped
+
+  api:
+    image: aigov:playground
+    entrypoint: ["/usr/local/bin/playground-api"]
+    depends_on:
+      - gateway
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET in .env}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS in .env}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      PLAYGROUND_MODEL: ${PLAYGROUND_MODEL:-openai/gpt-oss-120b}
+      PLAYGROUND_REASONING_EFFORT: ${PLAYGROUND_REASONING_EFFORT-low} # set it empty to not send it
+      VISITOR_LIMIT_10MIN: ${VISITOR_LIMIT_10MIN:-8}
+      VISITOR_LIMIT_DAY: ${VISITOR_LIMIT_DAY:-40}
+      GLOBAL_LIMIT_DAY: ${GLOBAL_LIMIT_DAY:-500}
+    ports:
+      - "127.0.0.1:8090:8090" # Phase 5 puts Caddy (HTTPS) in front of this
+    restart: unless-stopped
