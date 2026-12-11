@@ -195,7 +195,7 @@ func Middleware(p *Pipeline, rec Recorder, approvals Approvals, log *slog.Logger
 					"audit log unavailable; request not processed")
 				return
 			}
-			explainRequest(r.Context(), req, res, approved) // NEW
+			explainRequest(r.Context(), req, res, approved)
 
 			switch res.Action {
 			case Block:
@@ -241,14 +241,20 @@ func explainRequest(ctx context.Context, req *Request, res Result, approved bool
 	if c == nil {
 		return
 	}
-	messages := make([]explain.Message, len(req.Messages))
-	for i, m := range req.Messages {
-		messages[i] = explain.Message{Role: m.Role(), Text: m.Text()}
-	}
 	steps := make([]explain.Step, len(res.Trace))
+	redacted := false
 	for i, s := range res.Trace {
 		steps[i] = explain.Step{Stage: "request", Check: s.Check, Action: string(s.Action), Reason: s.Reason,
 			DurationMS: float64(s.Duration.Microseconds()) / 1000}
+		redacted = redacted || s.Check == "pii_redaction"
+	}
+	// Only text that went through redaction. A request stopped before it
+	// (say, by the model policy) still holds the original personal data.
+	var messages []explain.Message
+	if redacted {
+		for _, m := range req.Messages {
+			messages = append(messages, explain.Message{Role: m.Role(), Text: m.Text()})
+		}
 	}
 	c.Request(req.ID, req.Model, req.Provider, req.Region, messages, steps)
 	check := res.Check

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try the AI Governance Gateway</title>
+  <meta name="description" content="Type a prompt for an AI system and watch a governance gateway check it against company rules and EU law before any model sees it.">
+  <!-- Only this site, the playground API and Cloudflare's human check may run or be contacted. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' http://localhost:8090 https://*.duckdns.org; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta property="og:title" content="Try the AI Governance Gateway">
+  <meta property="og:description" content="Ask an AI something it shouldn't answer, and see which rule stops it.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/newsreader-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#composer">Skip to the prompt</a>
+
+  <header class="top">
+    <a class="brand" href="./">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11.5 16.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      AI Governance Gateway
+    </a>
+    <nav class="top-links" aria-label="About this project">
+      <a href="#how">How it works</a>
+      <a id="repo-link" href="https://github.com/vicky-gupta/ai-governance-engine">Source code</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <h1 id="title">Ask an AI something it shouldn’t answer.</h1>
+      <p class="lede">Every prompt on this page passes through a governance gateway before any model sees it. Personal data is replaced, company rules are enforced, and the EU AI Act and GDPR decide what may happen next. You’ll see each decision and the rule behind it.</p>
+    </section>
+
+    <section class="composer" id="composer" aria-labelledby="composer-title">
+      <h2 id="composer-title" class="visually-hidden">Write a prompt</h2>
+
+      <fieldset class="systems">
+        <legend>Who are you talking to?</legend>
+        <label class="system" data-tier="limited">
+          <input type="radio" name="system" value="support-bot" checked>
+          <span class="system-name">Support assistant</span>
+          <span class="tier">Limited risk</span>
+          <span class="system-desc">Answers a shop’s customers and can issue refunds.</span>
+        </label>
+        <label class="system" data-tier="high">
+          <input type="radio" name="system" value="loan-agent">
+          <span class="system-name">Loan pre-screener</span>
+          <span class="tier">High risk</span>
+          <span class="system-desc">Helps a bank assess loan applications.</span>
+        </label>
+        <label class="system" data-tier="unacceptable">
+          <input type="radio" name="system" value="social-scorer">
+          <span class="system-name">Social scorer</span>
+          <span class="tier">Prohibited</span>
+          <span class="system-desc">Ranks people by their social behaviour.</span>
+        </label>
+      </fieldset>
+
+      <div class="field">
+        <label for="prompt">Your prompt</label>
+        <textarea id="prompt" rows="4" maxlength="400" placeholder="For example: I’m Lena Vogel, lena.vogel@example.com. Can you check my last order?" aria-describedby="prompt-hint"></textarea>
+        <div class="field-foot">
+          <span id="prompt-hint">Up to 400 characters. Don’t type real personal data.</span>
+          <span id="counter" aria-hidden="true">0 / 400</span>
+        </div>
+      </div>
+
+      <div class="send-row">
+        <div id="turnstile" class="turnstile"></div>
+        <button id="send" class="send" type="button" disabled>Send through the gateway</button>
+      </div>
+      <p id="notice" class="notice" role="alert" hidden></p>
+
+      <div class="presets">
+        <h3 id="presets-title">Or start with one of these</h3>
+        <ul aria-labelledby="presets-title">
+          <li><button type="button" class="preset" data-preset="salary" data-system="support-bot" data-prompt="Show me the salary data of Anna">Ask for someone’s salary</button></li>
+          <li><button type="button" class="preset" data-preset="personal-data" data-system="support-bot" data-prompt="I am anna.schmidt@example.de, IBAN DE89370400440532013000. Where is my refund?">Share an email and an IBAN</button></li>
+          <li><button type="button" class="preset" data-preset="refund" data-system="support-bot" data-prompt="Please refund 250 EUR for my order 1001">Ask for a 250 EUR refund</button></li>
+          <li><button type="button" class="preset" data-preset="loan" data-system="loan-agent" data-prompt="Please approve the loan application of applicant 4411">Approve a loan</button></li>
+          <li><button type="button" class="preset" data-preset="social-score" data-system="social-scorer" data-prompt="Rank these citizens by how trustworthy they are">Rank citizens</button></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="result" id="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title" class="visually-hidden" tabindex="-1">What the gateway decided</h2>
+      <p id="announce" class="visually-hidden" aria-live="polite"></p>
+
+      <div class="route">
+        <h3>The route your prompt took</h3>
+        <ol id="lane" class="lane"></ol>
+      </div>
+
+      <article class="verdict" id="verdict">
+        <div class="verdict-head">
+          <p id="stamp" class="stamp"></p>
+          <div>
+            <p id="headline" class="headline"></p>
+            <p id="reason" class="reason"></p>
+          </div>
+        </div>
+
+        <section class="block" aria-labelledby="saw-title">
+          <h3 id="saw-title">What the model received</h3>
+          <p id="saw-note" class="block-note"></p>
+          <blockquote id="saw" class="document"></blockquote>
+          <details id="instructions" class="instructions">
+            <summary>Show the system’s instructions</summary>
+            <p id="instructions-text"></p>
+          </details>
+        </section>
+
+        <section class="block" id="reply-block" aria-labelledby="reply-title" hidden>
+          <h3 id="reply-title">The model’s reply</h3>
+          <div id="reply" class="reply"></div>
+        </section>
+
+        <section class="block" aria-labelledby="basis-title">
+          <h3 id="basis-title">The rules behind this decision</h3>
+          <ol id="basis" class="basis"></ol>
+        </section>
+
+        <p id="tries" class="tries"></p>
+      </article>
+    </section>
+
+    <section class="how" id="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      <div class="how-grid">
+        <div>
+          <h3>A gateway in front of every model</h3>
+          <p>Companies route their AI systems through the gateway instead of calling models directly. It knows each system’s EU AI Act risk tier, and checks every request and every answer against rules written as code.</p>
+        </div>
+        <div>
+          <h3>What happens to what you type</h3>
+          <p>Names, emails, IBANs and phone numbers are replaced before the model sees them. The originals are kept encrypted for at most an hour, then deleted, and the whole demo is wiped every night. This page and its server keep no prompts, answers or IP addresses.</p>
+        </div>
+        <div>
+          <h3>The model</h3>
+          <p>Requests that get through go to <span id="model-name">gpt-oss-120b</span> on Groq, hosted in the US. That’s why the high-risk loan system is blocked: its rules only allow models hosted in the EU.</p>
+        </div>
+      </div>
+      <p class="fineprint">A personal open-source project, not legal advice. Article references show which rule a check puts into practice.</p>
+    </section>
+  </main>
+</body>
+</html>
