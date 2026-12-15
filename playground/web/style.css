@@ -115,6 +115,10 @@ a { color: var(--accent); text-underline-offset: 0.18em; }
 .top-links { display: flex; gap: 1.25rem; font-size: var(--t-1); }
 .top-links a { color: var(--ink-2); }
 .top-links a:hover { color: var(--ink); }
+.repo-link { display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; }
+.repo-link img { width: 1.1rem; height: 1.1rem; opacity: 0.8; }
+.repo-link span { text-decoration: underline; text-underline-offset: 0.18em; }
+.repo-link:hover img { opacity: 1; }
 
 /* ---------- Hero ---------- */
 
