@@ -1,0 +1,50 @@
+# Publishes the playground page (playground/web) on GitHub Pages:
+#   https://vicky-gupta.github.io/ai-governance-engine/
+#
+# Runs on every push to the playground branch that changes the page.
+# No build step: the folder is plain HTML, CSS and JavaScript.
+name: Playground page
+
+on:
+  push:
+    branches: [playground]
+    paths:
+      - "playground/web/**"
+      - ".github/workflows/playground-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write    # publish to GitHub Pages
+  id-token: write # prove to Pages that this workflow is allowed to publish
+  actions: read
+
+# One deployment at a time; a newer push waits instead of cancelling.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the page is connected to its server
+        run: |
+          if grep -q "YOUR-" playground/web/config.js; then
+            echo "::error file=playground/web/config.js::Put the server address and the Turnstile site key into config.js first"
+            exit 1
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: playground/web
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
