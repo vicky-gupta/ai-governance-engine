@@ -1,0 +1,14 @@
+# The playground's scheduled jobs. Install on the server with (Phase 5):
+#
+#   crontab ~/ai-governance-engine/playground/scripts/crontab.txt
+#
+# Times are UTC (the server's clock). 03:30 UTC is 04:30 in Berlin.
+
+# Every 15 minutes: delete vault values older than one hour.
+*/15 * * * * bash $HOME/ai-governance-engine/playground/scripts/cleanup-vault.sh >> $HOME/playground-cron.log 2>&1
+
+# Every night: wipe and restart the demo.
+30 3 * * * bash $HOME/ai-governance-engine/playground/scripts/nightly-reset.sh >> $HOME/playground-cron.log 2>&1
+
+# Every Sunday: keep the cron log small.
+0 4 * * 0 tail -n 2000 $HOME/playground-cron.log > $HOME/playground-cron.log.tmp && mv $HOME/playground-cron.log.tmp $HOME/playground-cron.log

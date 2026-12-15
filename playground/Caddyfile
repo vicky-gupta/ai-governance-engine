@@ -1,0 +1,27 @@
+# HTTPS in front of the playground API (Phase 5).
+#
+# Caddy gets a free certificate from Let's Encrypt for PLAYGROUND_DOMAIN
+# (your DuckDNS name) by itself, and renews it before it expires. Ports 80
+# and 443 must be open to the internet for that.
+#
+# There is deliberately no "log" directive: Caddy then keeps no access
+# log, so visitors' IP addresses are never written to disk.
+
+{$PLAYGROUND_DOMAIN} {
+	# Only the API: the page itself is served by GitHub Pages.
+	reverse_proxy api:8090
+
+	# The API never needs a big request body.
+	request_body {
+		max_size 16KB
+	}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}

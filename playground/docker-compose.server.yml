@@ -1,0 +1,31 @@
+# Additions for the server only (Phase 5): Caddy with HTTPS in front of
+# the API. On the server, start everything with:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
+#
+# The second file adds to the first: same services, plus Caddy.
+services:
+  api:
+    environment:
+      # Requests now arrive from Caddy; the visitor's address is in
+      # X-Forwarded-For, which Caddy sets itself.
+      TRUST_PROXY: "true"
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - api
+    environment:
+      PLAYGROUND_DOMAIN: ${PLAYGROUND_DOMAIN:?set PLAYGROUND_DOMAIN in .env}
+    ports:
+      - "80:80"   # Let's Encrypt checks the domain over plain HTTP, then Caddy redirects to HTTPS
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data     # the certificate: kept across restarts and resets
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

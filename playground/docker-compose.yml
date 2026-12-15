@@ -71,7 +71,7 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET in .env}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS in .env}
-      TRUST_PROXY: ${TRUST_PROXY:-false}
+      TRUST_PROXY: "false" # docker-compose.server.yml turns it on behind Caddy
       PLAYGROUND_MODEL: ${PLAYGROUND_MODEL:-openai/gpt-oss-120b}
       PLAYGROUND_REASONING_EFFORT: ${PLAYGROUND_REASONING_EFFORT-low} # set it empty to not send it
       VISITOR_LIMIT_10MIN: ${VISITOR_LIMIT_10MIN:-8}
