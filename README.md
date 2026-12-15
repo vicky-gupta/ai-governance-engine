@@ -1,6 +1,6 @@
-# AI Governance Gateway
+# AI Governance Gateway [![Try it live](https://img.shields.io/badge/Try_it_live-Playground-2343b0?style=for-the-badge)](https://vicky-gupta.github.io/ai-governance-engine/)
 
-**A self-hosted gateway between your AI systems and the model providers they call, built for EU companies working under the EU AI Act and the GDPR.**
+🔗 **Live playground(Click Here👉): [vicky-gupta.github.io/ai-governance-engine](https://vicky-gupta.github.io/ai-governance-engine/)**
 
 Every request is tied to a registered AI system, checked against your rules, stripped of personal data, routed only to providers in allowed regions, and written to a tamper-evident audit log. Risky requests and tool calls wait for a named human reviewer. Compliance staff get a dashboard and sealed reports; operators get Prometheus metrics and alerts.
 
